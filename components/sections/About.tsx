@@ -1,11 +1,15 @@
 import Reveal from "@/components/ui/Reveal";
 import SplitReveal from "@/components/ui/SplitReveal";
 import TechBadge from "@/components/ui/TechBadge";
-import { about } from "@/lib/about";
+import { useDictionary, useLocale } from "@/components/LocaleProvider";
+import { getAbout } from "@/lib/about";
 
 const eyebrow = "text-xs font-medium tracking-[0.2em] text-amber-900/55 uppercase";
 
 export default function About() {
+  const about = getAbout(useLocale());
+  const t = useDictionary();
+
   return (
     <section
       id="sobre-mi"
@@ -14,7 +18,7 @@ export default function About() {
       <div className="grid gap-14 lg:grid-cols-[1.25fr_1fr] lg:gap-20">
         <div>
           <h2 className="font-display text-[clamp(2.2rem,4.4vw,3.6rem)] leading-none text-amber-950">
-            <SplitReveal inView text="Sobre mí" />
+            <SplitReveal inView text={t.sections.about} />
           </h2>
           {about.bio.map((paragraph, i) => (
             <Reveal key={paragraph} delay={0.15 + i * 0.08}>
@@ -51,7 +55,7 @@ export default function About() {
           </Reveal>
 
           <Reveal delay={0.3}>
-            <p className={`mt-10 ${eyebrow}`}>Con qué trabajo</p>
+            <p className={`mt-10 ${eyebrow}`}>{t.about.stack}</p>
             <div className="mt-4 space-y-3.5">
               {about.stack.map((group) => (
                 <div key={group.label} className="grid grid-cols-[6.5rem_1fr] items-baseline gap-3">

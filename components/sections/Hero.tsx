@@ -8,8 +8,9 @@ import RotatingWords from "@/components/ui/RotatingWords";
 import SplitReveal from "@/components/ui/SplitReveal";
 import SheenHeading from "@/components/ui/SheenHeading";
 import { EASE_OUT } from "@/components/ui/motion";
-import { about } from "@/lib/about";
-import { projects, type Project } from "@/lib/projects";
+import { useDictionary, useLocale } from "@/components/LocaleProvider";
+import { getAbout } from "@/lib/about";
+import { getRoomProjects, type Project } from "@/lib/projects";
 
 /** Si el elemento está en pantalla. Arranca en true: el hero es lo primero que se ve. */
 function useOnScreen(ref: RefObject<HTMLElement | null>) {
@@ -37,12 +38,16 @@ export default function Hero({ onSelectProject }: HeroProps) {
   const visible = useOnScreen(section);
   const [hovered, setHovered] = useState<Project | null>(null);
   const reduce = useReducedMotion();
+  const locale = useLocale();
+  const about = getAbout(locale);
+  const roomCount = getRoomProjects(locale).length;
+  const t = useDictionary();
 
   return (
     <section
       ref={section}
       id="inicio"
-      aria-label="Presentación"
+      aria-label={t.hero.label}
       className="relative h-[100svh] min-h-[600px] w-full overflow-hidden"
     >
       <div className="absolute inset-0">
@@ -79,19 +84,19 @@ export default function Hero({ onSelectProject }: HeroProps) {
 
           <Reveal inView={false} delay={0.65}>
             <p className="mt-5 font-display text-[clamp(1.35rem,2.2vw,1.9rem)] leading-tight text-amber-950/75">
-              Desarrollo
+              {t.hero.build}
               <RotatingWords
                 words={about.roles.map((role) => `${role}.`)}
-                className="block text-[#b8532f]"
+                className="block text-[var(--accent-ink)]"
               />
             </p>
           </Reveal>
 
           <Reveal inView={false} delay={0.9}>
             <p className="mt-6 max-w-sm text-sm leading-relaxed text-pretty text-amber-950/70 sm:text-base">
-              Este es mi cuarto en miniatura y cada objeto es un proyecto.{" "}
-              <span className="hidden fine:inline">Mové el mouse y pasá por encima de los objetos.</span>
-              <span className="fine:hidden">Tocá un objeto para ver de qué se trata.</span>
+              {t.hero.intro}{" "}
+              <span className="hidden fine:inline">{t.hero.hintPointer}</span>
+              <span className="fine:hidden">{t.hero.hintTouch}</span>
             </p>
           </Reveal>
 
@@ -103,7 +108,7 @@ export default function Hero({ onSelectProject }: HeroProps) {
               <span aria-hidden className="relative h-8 w-px overflow-hidden bg-amber-900/20">
                 <span className="scroll-cue-dot absolute top-0 -left-0.5 h-1.5 w-[5px] rounded-full bg-amber-900/70" />
               </span>
-              Conoceme
+              {t.hero.cta}
             </a>
           </Reveal>
         </div>
@@ -118,9 +123,9 @@ export default function Hero({ onSelectProject }: HeroProps) {
             animate={reduce ? { opacity: 1 } : { opacity: 1, transform: "translateY(0px)" }}
             exit={{ opacity: 0, transition: { duration: 0.12, ease: EASE_OUT } }}
             transition={{ duration: 0.18, ease: EASE_OUT }}
-            className="rounded-full bg-white/75 px-3.5 py-1.5 text-xs whitespace-nowrap text-amber-950/80 shadow-sm backdrop-blur-sm"
+            className="rounded-full bg-[var(--surface)] px-3.5 py-1.5 text-xs whitespace-nowrap text-amber-950/80 shadow-sm backdrop-blur-sm"
           >
-            {hovered ? hovered.name : `${projects.length} proyectos · tocá uno para abrirlo`}
+            {hovered ? hovered.name : t.hero.roomHint(roomCount)}
           </motion.span>
         </AnimatePresence>
       </div>

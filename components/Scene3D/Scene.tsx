@@ -1,12 +1,12 @@
 "use client";
 
 import { Suspense, useCallback, useLayoutEffect, useRef, useState } from "react";
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrthographicCamera, PerformanceMonitor } from "@react-three/drei";
-import type { OrthographicCamera as ThreeOrthographicCamera } from "three";
+import { Color, MathUtils, type OrthographicCamera as ThreeOrthographicCamera } from "three";
 import type { Project } from "@/lib/projects";
-import Backdrop, { BACKGROUND_LAYER } from "./Backdrop";
-import { ROOM_PIVOT, usePointerTracking, viewLayout } from "./interaction";
+import Backdrop from "./Backdrop";
+import { MAIN_CAMERA_LAYER, motionPrefs, ROOM_PIVOT, themeMotion, usePointerTracking, viewLayout } from "./interaction";
 import PostProcessing from "./PostProcessing";
 import Room from "./Room";
 
@@ -76,7 +76,7 @@ function IsoCamera() {
     const shiftX = (layout.cx - 0.5) * width;
     const shiftY = (0.5 - layout.cy) * height;
     cam.setViewOffset(width, height, -shiftX, -shiftY, width, height);
-    cam.layers.enable(BACKGROUND_LAYER);
+    cam.layers.enable(MAIN_CAMERA_LAYER);
     cam.updateProjectionMatrix();
   }, [width, height]);
 
@@ -95,6 +95,35 @@ function IsoCamera() {
 function PointerTracker() {
   const canvas = useThree((state) => state.gl.domElement);
   usePointerTracking(canvas);
+  return null;
+}
+
+/** Color del fog: el del borde del fondo (Backdrop), de día y de noche. */
+const FOG_DAY = new Color("#e6cfb1");
+const FOG_NIGHT = new Color("#150e0a");
+/** Qué tan rápido pasa de día a noche al cambiar el tema (1/s). Lento: se ve el atardecer. */
+const NIGHT_FOLLOW = 2.4;
+
+/**
+ * Lleva el tema de la página (data-theme en <html>, lo pone ThemeToggle) a la
+ * escena: mueve `themeMotion.night` hacia 0 o 1. El primer frame salta
+ * directo, así una visita en modo oscuro no arranca con una transición.
+ */
+function ThemeSync() {
+  const placed = useRef(false);
+
+  useFrame((state, delta) => {
+    const target = document.documentElement.dataset.theme === "dark" ? 1 : 0;
+    if (!placed.current || motionPrefs.reduced) {
+      themeMotion.night = target;
+      placed.current = true;
+    } else {
+      themeMotion.night = MathUtils.damp(themeMotion.night, target, NIGHT_FOLLOW, Math.min(delta, 0.1));
+    }
+    state.scene.fog?.color.lerpColors(FOG_DAY, FOG_NIGHT, themeMotion.night);
+    // Antes que el resto: las luces leen el valor ya actualizado.
+  }, -1);
+
   return null;
 }
 
@@ -145,6 +174,7 @@ export default function Scene({
     >
       <PerformanceMonitor onDecline={() => setQuality(0.75)} onIncline={() => setQuality(1)} />
       <PointerTracker />
+      <ThemeSync />
       <IsoCamera />
 
       <Backdrop />

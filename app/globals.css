@@ -1,20 +1,57 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
+
   /* Paleta cálida tipo diorama de juguete */
   --background: #f7ecdc;
   --background-deep: #e9d6bb;
   --foreground: #3a2415;
+  /* Pastillas y paneles flotantes (label del cuarto, barra de secciones, interruptores). */
+  --surface: rgb(255 255 255 / 0.75);
+  --panel: rgb(255 255 255 / 0.85);
+  /* Acento terracota: palabras que rotan en el hero, punto activo de la barra. */
+  --accent-ink: #b8532f;
+  /* Card de contacto: oscura sobre la página clara. */
+  --card: #461901;
+  --card-ink: #f7ecdc;
 
   /* Curvas de animación compartidas (también en components/ui/motion.ts) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
+/*
+ * Modo oscuro: madera de noche, mismo tono cálido. El tema lo pone el script
+ * del <head> (lib/theme.ts) en <html data-theme>.
+ *
+ * La escala amber es la "tinta" de todo el sitio (texto, bordes, perillas):
+ * en oscuro se invierte, así text-amber-950 pasa a ser crema sin tener que
+ * duplicar cada clase con dark:. Sólo se tocan los tonos que se usan.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background: #1e1611;
+  --background-deep: #150f0b;
+  --foreground: #f3e5d1;
+  --surface: rgb(52 39 30 / 0.78);
+  --panel: rgb(40 30 23 / 0.92);
+  --accent-ink: #f0996b;
+  --card: #2f2219;
+  --card-ink: #f3e5d1;
+
+  --color-amber-950: #f3e5d1;
+  --color-amber-900: #dfc3a0;
+  --color-amber-100: #3b2b20;
+}
+
 /* Mismo corte que WIDE_QUERY en Scene3D/Scene.tsx: texto a la izquierda y cuarto a la derecha. */
 @custom-variant wide (@media (min-width: 1024px) and (min-aspect-ratio: 23/20));
 /* Mouse o trackpad (no táctil). */
 @custom-variant fine (@media (hover: hover) and (pointer: fine));
+/* Tema oscuro elegido (o heredado del sistema): data-theme en <html>. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
   --color-background: var(--background);

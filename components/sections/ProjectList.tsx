@@ -1,24 +1,30 @@
 import Reveal from "@/components/ui/Reveal";
 import SplitReveal from "@/components/ui/SplitReveal";
 import TechBadge from "@/components/ui/TechBadge";
-import { projects, type Project } from "@/lib/projects";
+import UpcomingBadge from "@/components/ui/UpcomingBadge";
+import { useDictionary, useLocale } from "@/components/LocaleProvider";
+import { getProjects, type Project } from "@/lib/projects";
 
 type ProjectListProps = {
   onSelect: (project: Project) => void;
 };
 
 /**
- * Los mismos proyectos del cuarto, en lista. También es el camino accesible:
+ * Todos los proyectos, en lista (incluidos los que no tienen objeto en el
+ * cuarto). También es el camino accesible:
  * a los objetos 3D no se llega con teclado ni con lector de pantalla.
  */
 export default function ProjectList({ onSelect }: ProjectListProps) {
+  const projects = getProjects(useLocale());
+  const t = useDictionary();
+
   return (
     <section id="proyectos" className="mx-auto w-full max-w-6xl px-6 py-24 sm:px-10 lg:px-16">
       <h2 className="font-display text-[clamp(2.2rem,4.4vw,3.6rem)] leading-none text-amber-950">
-        <SplitReveal inView text="Proyectos" />
+        <SplitReveal inView text={t.sections.projects} />
       </h2>
       <Reveal delay={0.15}>
-        <p className="mt-4 text-base text-amber-950/65">Los mismos del cuarto, en versión lista.</p>
+        <p className="mt-4 text-base text-amber-950/65">{t.projects.subtitle}</p>
       </Reveal>
 
       <ul className="mt-12 border-t border-amber-900/10">
@@ -49,8 +55,9 @@ export default function ProjectList({ onSelect }: ProjectListProps) {
                       →
                     </span>
                   </span>
-                  <span className="mt-1.5 block text-xs font-medium tracking-[0.14em] text-amber-900/50 uppercase">
+                  <span className="mt-1.5 flex flex-wrap items-center gap-2 text-xs font-medium tracking-[0.14em] text-amber-900/50 uppercase">
                     {project.context}
+                    {project.upcoming && <UpcomingBadge />}
                   </span>
                   <span className="mt-3 block max-w-xl text-sm leading-relaxed text-amber-950/70 sm:text-base">
                     {project.description}

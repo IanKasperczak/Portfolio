@@ -40,6 +40,28 @@ export const viewLayout = { cx: 0.5, cy: 0.5 };
 export const roomMotion = { yaw: 0, pitch: 0, yawVel: 0, pitchVel: 0 };
 
 /**
+ * Capa que sólo ve la cámara principal: el fondo, el haz de luz de la ventana
+ * y los marcadores de los proyectos. ContactShadows renderiza la escena desde
+ * abajo con su propia cámara (capa 0) y los vería como objetos sólidos.
+ */
+export const MAIN_CAMERA_LAYER = 1;
+
+/**
+ * Tema del sitio para la escena 3D: 0 = día (tema claro), 1 = noche (oscuro).
+ * `night` va de un valor al otro de a poco (ThemeSync en Scene.tsx); las luces
+ * y el fondo lo leen en cada frame.
+ */
+export const themeMotion = { night: 0 };
+
+/**
+ * Posición del "sol" en pantalla (UV del canvas, Y hacia arriba). Sigue al
+ * mouse con demora; sin mouse recorre un arco por arriba del cuarto. La mueve
+ * Backdrop y la leen la sombra del fondo y la luz principal y la de la ventana, así
+ * las sombras de adentro y la de afuera caen siempre para el mismo lado.
+ */
+export const sun = { u: 0.2, v: 0.9 };
+
+/**
  * Lo que proyecta sombra sobre el fondo: el cuarto con sus objetos (sin la
  * sombra de contacto, que es un plano). Lo registra Room y lo lee Backdrop.
  */

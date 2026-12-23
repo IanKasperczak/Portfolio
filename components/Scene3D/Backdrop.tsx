@@ -16,7 +16,7 @@ import {
   type Texture,
   type WebGLRenderer,
 } from "three";
-import { motionPrefs, pointer, shadowCaster, viewLayout } from "./interaction";
+import { MAIN_CAMERA_LAYER, motionPrefs, pointer, shadowCaster, sun, themeMotion, viewLayout } from "./interaction";
 
 /**
  * Fondo detrás del cuarto: un papel crema, más claro detrás del cuarto, sobre
@@ -26,15 +26,19 @@ import { motionPrefs, pointer, shadowCaster, viewLayout } from "./interaction";
  * Es deliberadamente tenue: no compite con el texto ni con el cuarto.
  */
 
-/**
- * Capa de la cámara en la que vive el fondo. Va separada para que ninguna
- * cámara auxiliar lo vea: ContactShadows renderiza la escena desde abajo con un
- * material de profundidad propio, y vería este plano como una pared en el origen.
- */
-export const BACKGROUND_LAYER = 1;
 
 /** Sin mover el mouse este tiempo, la luz pasa a moverse sola. */
 const IDLE_AFTER_MS = 3000;
+/**
+ * Recorrido del sol sin mouse (y en pantallas táctiles): una vuelta lenta
+ * alrededor del cuarto, en unidades de pantalla. Arranca abajo a la
+ * izquierda (de frente: el cuarto bien iluminado), pasa por la derecha y
+ * llega detrás de la ventana, donde entra la luz. Una vuelta ≈ 55 s.
+ */
+const IDLE_RADIUS_X = 0.55;
+const IDLE_RADIUS_Y = 0.42;
+const IDLE_START = -2.36;
+const IDLE_SPEED = -0.115;
 /** Qué tan rápido la luz alcanza al mouse (1/s). Lento: se siente como el sol. */
 const LIGHT_FOLLOW = 1.6;
 /** La máscara del cuarto se dibuja a esta fracción del canvas: la sombra es difusa. */
@@ -132,7 +136,12 @@ class RoomMask {
           child.material = this.material;
         }
       });
+      // Sólo la geometría real (capa 0): ni el haz de la ventana ni los
+      // marcadores de los proyectos tienen que proyectar sombra.
+      const layers = camera.layers.mask;
+      camera.layers.set(0);
       renderer.render(caster, camera);
+      camera.layers.mask = layers;
       for (const [mesh, material] of this.swapped) mesh.material = material;
       this.swapped.clear();
     }
@@ -150,6 +159,12 @@ class RoomMask {
     this.material.dispose();
   }
 }
+
+/** Colores del fondo de día (papel crema) y de noche (madera oscura, mismo tono cálido). */
+const PALETTE = {
+  day: { center: new Color("#faf1e4"), edge: new Color("#e6cfb1"), shadow: new Color("#b98a64") },
+  night: { center: new Color("#2e2119"), edge: new Color("#150e0a"), shadow: new Color("#4a3a30") },
+};
 
 class BackdropMaterial extends ShaderMaterial {
   constructor() {
@@ -194,6 +209,13 @@ class BackdropMaterial extends ShaderMaterial {
   setMask(texture: Texture) {
     this.uniforms.uMask.value = texture;
   }
+
+  /** 0 = día, 1 = noche. Interpola los colores (la transición entre temas es gradual). */
+  setNight(night: number) {
+    this.uniforms.uBaseCenter.value.lerpColors(PALETTE.day.center, PALETTE.night.center, night);
+    this.uniforms.uBaseEdge.value.lerpColors(PALETTE.day.edge, PALETTE.night.edge, night);
+    this.uniforms.uShadowTint.value.lerpColors(PALETTE.day.shadow, PALETTE.night.shadow, night);
+  }
 }
 
 export default function Backdrop() {
@@ -202,7 +224,7 @@ export default function Backdrop() {
 
   const [mask] = useState(() => new RoomMask());
   const [material] = useState(() => new BackdropMaterial());
-  const light = useRef({ u: 0.2, v: 0.9, placed: false });
+  const light = useRef({ placed: false });
 
   useEffect(() => {
     mask.setSize(width, height);
@@ -222,35 +244,33 @@ export default function Backdrop() {
     const time = state.clock.elapsedTime;
     const idle = !pointer.fine || performance.now() - pointer.lastMove > IDLE_AFTER_MS;
 
-    // Con el mouse, la luz lo sigue. Sin él, recorre despacio un arco por
-    // arriba del cuarto, como el sol en el día.
+    // Con el mouse, la luz lo sigue. Sin él, da vueltas despacio alrededor
+    // del cuarto, como el sol en el día.
     let targetU: number;
     let targetV: number;
-    if (motionPrefs.reduced) {
-      targetU = 0.18;
-      targetV = 0.92;
-    } else if (idle) {
-      targetU = viewLayout.cx + 0.42 * Math.sin(time * 0.09);
-      targetV = 0.86 + 0.08 * Math.cos(time * 0.09);
+    if (motionPrefs.reduced || idle) {
+      // Con movimiento reducido, quieto en el punto de partida.
+      const angle = IDLE_START + (motionPrefs.reduced ? 0 : time * IDLE_SPEED);
+      targetU = viewLayout.cx + (IDLE_RADIUS_X * Math.sin(angle)) / material.aspect;
+      targetV = viewLayout.cy + IDLE_RADIUS_Y * Math.cos(angle);
     } else {
       targetU = pointer.u;
       targetV = pointer.v;
     }
-    const l = light.current;
-    if (!l.placed || motionPrefs.reduced) {
-      l.u = targetU;
-      l.v = targetV;
-      l.placed = true;
+    if (!light.current.placed || motionPrefs.reduced) {
+      sun.u = targetU;
+      sun.v = targetV;
+      light.current.placed = true;
     } else {
-      l.u = MathUtils.damp(l.u, targetU, LIGHT_FOLLOW, dt);
-      l.v = MathUtils.damp(l.v, targetV, LIGHT_FOLLOW, dt);
+      sun.u = MathUtils.damp(sun.u, targetU, LIGHT_FOLLOW, dt);
+      sun.v = MathUtils.damp(sun.v, targetV, LIGHT_FOLLOW, dt);
     }
 
     // La sombra va del cuarto hacia el lado opuesto a la luz. Cuanto más
     // lejos está la luz, más rasante, y más larga la sombra.
     const aspect = material.aspect;
-    const dx = (viewLayout.cx - l.u) * aspect;
-    const dy = viewLayout.cy - l.v;
+    const dx = (viewLayout.cx - sun.u) * aspect;
+    const dy = viewLayout.cy - sun.v;
     const distance = Math.hypot(dx, dy);
     const reach = MathUtils.clamp(0.14 + distance * 0.45, 0.14, 0.5);
     // Con la luz justo encima del cuarto no hay dirección: la sombra se apaga.
@@ -260,12 +280,13 @@ export default function Backdrop() {
     material.setShadow((ux * reach) / aspect, uy * reach, strength);
 
     material.setCenter(viewLayout.cx, viewLayout.cy);
+    material.setNight(themeMotion.night);
     mask.render(state.gl, state.camera);
     material.setMask(mask.texture);
   });
 
   return (
-    <mesh layers={BACKGROUND_LAYER} renderOrder={-1000} frustumCulled={false} material={material}>
+    <mesh layers={MAIN_CAMERA_LAYER} renderOrder={-1000} frustumCulled={false} material={material}>
       <planeGeometry args={[2, 2]} />
     </mesh>
   );
