@@ -67,6 +67,12 @@ export const sun = { u: 0.2, v: 0.9 };
  */
 export const shadowCaster: { object: Object3D | null } = { object: null };
 
+/**
+ * Empujones que el personaje les da a los objetos al tocarlos: id del proyecto
+ * → fuerza. ProjectObject lo consume en el frame siguiente.
+ */
+export const nudges = new Map<string, number>();
+
 /** Giro máximo del cuarto siguiendo al mouse (rad). Unos 4° y 2°: se siente, no marea. */
 export const MAX_YAW = 0.07;
 export const MAX_PITCH = 0.035;

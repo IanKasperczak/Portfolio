@@ -5,7 +5,7 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Billboard, useGLTF } from "@react-three/drei";
 import { MathUtils, Mesh, Vector3, type Group, type MeshBasicMaterial } from "three";
 import { ROOM_MODELS, type Project, type RoomProject } from "@/lib/projects";
-import { DEFAULT_WOBBLE, MAIN_CAMERA_LAYER, motionPrefs, Wobbler } from "./interaction";
+import { DEFAULT_WOBBLE, MAIN_CAMERA_LAYER, motionPrefs, nudges, Wobbler } from "./interaction";
 
 const HOVER_SCALE = 1.08;
 const HOVER_LIFT = 0.18;
@@ -116,6 +116,11 @@ export default function ProjectObject({ project, onSelect, onHoverChange }: Proj
 
     // El origen del modelo está en su base: rotar el grupo lo inclina desde el apoyo.
     wobbler.current ??= new Wobbler(node, new Vector3(...position), wobble ?? DEFAULT_WOBBLE);
+    const nudge = nudges.get(project.id);
+    if (nudge !== undefined) {
+      wobbler.current.kick(nudge);
+      nudges.delete(project.id);
+    }
     if (motionPrefs.reduced) wobbler.current.reset();
     else wobbler.current.update(delta);
   });

@@ -7,6 +7,7 @@ import { Box3, Color, Group, Mesh, MeshStandardMaterial, Vector3, type Object3D 
 import { getRoomProjects, type Project } from "@/lib/projects";
 import { useLocale } from "@/components/LocaleProvider";
 import { motionPrefs, shadowCaster, themeMotion, Wobbler, type WobbleSettings } from "./interaction";
+import Character from "./character/Character";
 import { DeskLamp, FillLights, KeyLight, WindowLight } from "./Lights";
 import ProjectObject from "./ProjectObject";
 import TiltRig from "./TiltRig";
@@ -180,6 +181,9 @@ export default function Room({ onSelectProject, onHoverProject }: RoomProps) {
             />
           ))}
         </group>
+
+        {/* Fuera de la silueta de arriba: el cuarto ya lo tapa entero. */}
+        <Character />
 
         {/* Sombra de contacto: sólo el oscurecimiento justo donde los objetos
             tocan el piso. Se proyecta siempre desde arriba, así que si se la
