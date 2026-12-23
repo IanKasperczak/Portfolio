@@ -4,7 +4,6 @@ import {
   Mesh,
   MeshBasicMaterial,
   Uniform,
-  Vector2,
   WebGLRenderTarget,
   type Camera,
   type Material,
@@ -16,12 +15,13 @@ import {
 /**
  * Blur selectivo para el diorama, en screen-space:
  *
- * - `edgeStrength`: blur muy suave que crece desde `center` (el cuarto en
- *   pantalla) hacia las esquinas: el look "miniatura" en reposo.
  * - `focusStrength`: blur de toda la escena salvo `focusObject`, que se
  *   recorta con una máscara (su silueta renderizada en blanco).
  * - `glowStrength`: halo de color `glowColor` por fuera de esa misma
  *   silueta, que marca el objeto resaltado sin tocar sus materiales.
+ *
+ * En reposo no hace nada (ni desenfoca ni dibuja la máscara): sólo trabaja
+ * mientras hay un objeto resaltado.
  *
  * Reemplaza al DepthOfField de postprocessing: su CoC usa
  * `length(viewPosition)`, que con cámara ortográfica crece hacia los bordes
@@ -32,20 +32,17 @@ uniform sampler2D blurBuffer;
 uniform sampler2D maskBuffer;
 uniform sampler2D maskBlurBuffer;
 uniform float focusStrength;
-uniform float edgeStrength;
-uniform float aspect;
-uniform vec2 center;
 uniform vec3 glowColor;
 uniform float glowStrength;
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  // 0 en el centro del cuarto, 1 en las esquinas, respetando la proporción del canvas.
-  vec2 fromCenter = (uv - center) * vec2(aspect, 1.0);
-  float corner = length(vec2(aspect, 1.0) * 0.5);
-  float edge = smoothstep(0.55, 1.0, length(fromCenter) / corner);
+  if (focusStrength < 0.001 && glowStrength < 0.001) {
+    outputColor = inputColor;
+    return;
+  }
 
   float mask = texture2D(maskBuffer, uv).r;
-  float amount = max(edgeStrength * edge, focusStrength) * (1.0 - mask);
+  float amount = focusStrength * (1.0 - mask);
 
   vec3 blurred = texture2D(blurBuffer, uv).rgb;
   vec3 color = mix(inputColor.rgb, blurred, clamp(amount, 0.0, 1.0));
@@ -82,19 +79,16 @@ export class FocusBlurEffect extends Effect {
   });
   private readonly clearColor = new Color();
   private readonly swapped = new Map<Mesh, Material | Material[]>();
-  /** La máscara desenfocada todavía tiene la silueta del último objeto. */
-  private maskBlurDirty = false;
+  /** El primer frame corre completo, así el primer hover no se traba compilando shaders. */
+  private warm = false;
 
-  constructor({ edgeStrength = 0.4 } = {}) {
+  constructor() {
     super("FocusBlurEffect", fragmentShader, {
       uniforms: new Map<string, Uniform>([
         ["blurBuffer", new Uniform(null)],
         ["maskBuffer", new Uniform(null)],
         ["maskBlurBuffer", new Uniform(null)],
         ["focusStrength", new Uniform(0)],
-        ["edgeStrength", new Uniform(edgeStrength)],
-        ["aspect", new Uniform(1)],
-        ["center", new Uniform(new Vector2(0.5, 0.5))],
         ["glowColor", new Uniform(new Color())],
         ["glowStrength", new Uniform(0)],
       ]),
@@ -141,19 +135,6 @@ export class FocusBlurEffect extends Effect {
     this.uniforms.get("glowStrength")!.value = value;
   }
 
-  /** Centro del look miniatura, en UV de pantalla (Y hacia arriba). */
-  setCenter(u: number, v: number) {
-    this.uniforms.get("center")!.value.set(u, v);
-  }
-
-  get edgeStrength(): number {
-    return this.uniforms.get("edgeStrength")!.value;
-  }
-
-  set edgeStrength(value: number) {
-    this.uniforms.get("edgeStrength")!.value = value;
-  }
-
   override initialize(renderer: WebGLRenderer, alpha: boolean, frameBufferType: number) {
     this.blurPass.initialize(renderer, alpha, frameBufferType);
     this.maskBlurPass.initialize(renderer, alpha, frameBufferType);
@@ -168,10 +149,13 @@ export class FocusBlurEffect extends Effect {
     // El halo es un degradé: a media resolución no se nota y cuesta un cuarto.
     this.maskBlurPass.setSize(width, height);
     this.maskBlurTarget.setSize(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)));
-    this.uniforms.get("aspect")!.value = width / Math.max(1, height);
   }
 
   override update(renderer: WebGLRenderer, inputBuffer: WebGLRenderTarget) {
+    const visible = this.focusStrength > 0.001 || this.glowStrength > 0.001;
+    if (!visible && this.warm) return;
+    this.warm = true;
+
     this.blurPass.render(renderer, inputBuffer, this.blurTarget);
 
     const previousTarget = renderer.getRenderTarget();
@@ -183,8 +167,7 @@ export class FocusBlurEffect extends Effect {
     renderer.clear(true, false, false);
 
     const target = this.focusObject;
-    const active = Boolean(target && this.camera && (this.focusStrength > 0.001 || this.glowStrength > 0.001));
-    if (target && this.camera && active) {
+    if (target && this.camera) {
       // Silueta del objeto en blanco: se cambian sus materiales sólo durante
       // este render y se restauran enseguida.
       target.traverse((child) => {
@@ -198,11 +181,7 @@ export class FocusBlurEffect extends Effect {
       this.swapped.clear();
     }
 
-    // Sin objeto resaltado la máscara está vacía: no hace falta desenfocarla.
-    if (active || this.maskBlurDirty) {
-      this.maskBlurPass.render(renderer, this.maskTarget, this.maskBlurTarget);
-      this.maskBlurDirty = active;
-    }
+    this.maskBlurPass.render(renderer, this.maskTarget, this.maskBlurTarget);
 
     renderer.setClearColor(this.clearColor, previousAlpha);
     renderer.setRenderTarget(previousTarget);

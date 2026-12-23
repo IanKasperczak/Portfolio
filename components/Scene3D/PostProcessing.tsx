@@ -6,20 +6,17 @@ import { EffectComposer, Vignette } from "@react-three/postprocessing";
 import { MathUtils } from "three";
 import type { Project } from "@/lib/projects";
 import { FocusBlurEffect } from "./FocusBlurEffect";
-import { viewLayout } from "./interaction";
 
 /**
  * Look "diorama en miniatura", con dos estados:
  *
- * - Reposo: todo nítido salvo un blur casi imperceptible en las esquinas.
+ * - Reposo: todo nítido, con las esquinas apenas más oscuras (viñeta).
  * - Con un objeto resaltado: se desenfoca toda la escena menos ese objeto,
  *   y su silueta se rodea de un halo con el color de acento del proyecto.
  *
  * Todo lo hace FocusBlurEffect (ver ahí por qué no se usa DepthOfField).
  */
 
-/** Blur de las esquinas en reposo (0 = nada, 1 = totalmente desenfocado). */
-const EDGE_BLUR = 0.35;
 /** Cuánto se desenfoca el resto de la escena con un objeto resaltado. */
 const FOCUS_BLUR = 0.85;
 /** Intensidad del halo alrededor de la silueta resaltada. */
@@ -41,7 +38,7 @@ export default function PostProcessing({
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
   const focusBlur = useRef<FocusBlurEffect>(null);
-  const effect = useMemo(() => new FocusBlurEffect({ edgeStrength: EDGE_BLUR }), []);
+  const effect = useMemo(() => new FocusBlurEffect(), []);
 
   useEffect(() => () => effect.dispose(), [effect]);
 
@@ -50,7 +47,6 @@ export default function PostProcessing({
     if (!blur) return;
 
     blur.camera = camera;
-    blur.setCenter(viewLayout.cx, viewLayout.cy);
     blur.focusStrength = MathUtils.damp(
       blur.focusStrength,
       focusProject ? FOCUS_BLUR : 0,

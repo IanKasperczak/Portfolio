@@ -9,6 +9,7 @@ import { useLocale } from "@/components/LocaleProvider";
 import { motionPrefs, shadowCaster, themeMotion, Wobbler, type WobbleSettings } from "./interaction";
 import Character from "./character/Character";
 import { DeskLamp, FillLights, KeyLight, WindowLight } from "./Lights";
+import { prepareModel } from "./prepareModel";
 import ProjectObject from "./ProjectObject";
 import TiltRig from "./TiltRig";
 
@@ -112,6 +113,33 @@ class WindowSky {
   }
 }
 
+/**
+ * Sombra de contacto: sólo el oscurecimiento justo donde los objetos tocan el
+ * piso. Se proyecta siempre desde arriba, así que si se la deja larga y difusa
+ * contradice a la sombra real de la luz principal.
+ */
+function FloorShadow() {
+  // El EffectComposer apaga el borrado automático del renderer, y ContactShadows
+  // cuenta con él: sin esto dibuja sobre los cuadros anteriores y el personaje
+  // deja un rastro de sombras viejas por donde pasó. Prioridad -1: antes que ella.
+  useFrame((state) => {
+    state.gl.autoClear = true;
+  }, -1);
+
+  return (
+    <ContactShadows
+      position={[0, 0.05, 0]}
+      scale={9}
+      // Es difusa: con más resolución se ve igual y cuesta cuatro veces más.
+      resolution={512}
+      blur={1.2}
+      far={0.7}
+      opacity={0.32}
+      color="#6d3f1e"
+    />
+  );
+}
+
 type RoomProps = {
   onSelectProject: (project: Project) => void;
   onHoverProject?: (project: Project | null) => void;
@@ -122,14 +150,7 @@ export default function Room({ onSelectProject, onHoverProject }: RoomProps) {
   // R3F pasa el contexto de React al canvas: el idioma llega igual que afuera.
   const roomProjects = getRoomProjects(useLocale());
 
-  const room = useMemo(() => {
-    scene.traverse((child) => {
-      if (!(child instanceof Mesh)) return;
-      child.castShadow = true;
-      child.receiveShadow = true;
-    });
-    return scene;
-  }, [scene]);
+  const room = useMemo(() => prepareModel(scene), [scene]);
 
   const [decor] = useState(() => createDecorWobblers(scene));
   const [sky] = useState(() => new WindowSky(scene));
@@ -185,18 +206,7 @@ export default function Room({ onSelectProject, onHoverProject }: RoomProps) {
         {/* Fuera de la silueta de arriba: el cuarto ya lo tapa entero. */}
         <Character />
 
-        {/* Sombra de contacto: sólo el oscurecimiento justo donde los objetos
-            tocan el piso. Se proyecta siempre desde arriba, así que si se la
-            deja larga y difusa contradice a la sombra real de la luz principal. */}
-        <ContactShadows
-          position={[0, 0.05, 0]}
-          scale={9}
-          resolution={1024}
-          blur={1.2}
-          far={0.7}
-          opacity={0.32}
-          color="#6d3f1e"
-        />
+        <FloorShadow />
 
         <WindowLight />
         <DeskLamp />

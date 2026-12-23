@@ -8,6 +8,7 @@ import {
   MathUtils,
   Mesh,
   MeshBasicMaterial,
+  PlaneGeometry,
   ShaderMaterial,
   Vector2,
   WebGLRenderTarget,
@@ -41,7 +42,7 @@ const IDLE_START = -2.36;
 const IDLE_SPEED = -0.115;
 /** Qué tan rápido la luz alcanza al mouse (1/s). Lento: se siente como el sol. */
 const LIGHT_FOLLOW = 1.6;
-/** La máscara del cuarto se dibuja a esta fracción del canvas: la sombra es difusa. */
+/** La sombra del cuarto se calcula a esta fracción del canvas: es difusa, no se nota. */
 const MASK_SCALE = 0.25;
 
 const VERTEX = /* glsl */ `
@@ -54,29 +55,20 @@ void main() {
 }
 `;
 
-const FRAGMENT = /* glsl */ `
+/**
+ * Sombra del cuarto (0..1). Es la parte cara del fondo, 32 lecturas por píxel,
+ * así que se hace una sola vez a baja resolución (ver RoomShadow).
+ */
+const SHADOW_FRAGMENT = /* glsl */ `
 uniform sampler2D uMask;
-uniform vec3 uBaseCenter;
-uniform vec3 uBaseEdge;
-uniform vec3 uShadowTint;
-uniform vec2 uCenter;
-uniform float uAspect;
 uniform vec2 uShadowReach;
-uniform float uShadowStrength;
 varying vec2 vUv;
 
 const int SHADOW_SAMPLES = 32;
 
-float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
-}
-
 void main() {
-  float dist = length((vUv - uCenter) * vec2(uAspect, 1.0));
-  vec3 color = mix(uBaseCenter, uBaseEdge, smoothstep(0.1, 1.15, dist));
-
-  // Sombra del cuarto: desde cada punto se mira hacia la luz; si en el camino
-  // está el cuarto, el punto queda en sombra. Más lejos del cuarto, más tenue.
+  // Desde cada punto se mira hacia la luz; si en el camino está el cuarto, el
+  // punto queda en sombra. Más lejos del cuarto, más tenue.
   // Pasos fijos (sin ruido por píxel, que granulaba el borde): la máscara
   // desenfocada es más ancha que un paso, así que no se ven escalones.
   float shadow = 0.0;
@@ -87,6 +79,29 @@ void main() {
     float occluder = smoothstep(0.0, 0.55, texture2D(uMask, vUv - uShadowReach * t).r);
     shadow = max(shadow, occluder * (1.0 - t * 0.85));
   }
+  gl_FragColor = vec4(vec3(shadow), 1.0);
+}
+`;
+
+const FRAGMENT = /* glsl */ `
+uniform sampler2D uShadow;
+uniform vec3 uBaseCenter;
+uniform vec3 uBaseEdge;
+uniform vec3 uShadowTint;
+uniform vec2 uCenter;
+uniform float uAspect;
+uniform float uShadowStrength;
+varying vec2 vUv;
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+void main() {
+  float dist = length((vUv - uCenter) * vec2(uAspect, 1.0));
+  vec3 color = mix(uBaseCenter, uBaseEdge, smoothstep(0.1, 1.15, dist));
+
+  float shadow = texture2D(uShadow, vUv).r;
   color = mix(color, color * uShadowTint, shadow * uShadowStrength);
 
   // Dithering: sin esto el degradé del fondo muestra bandas.
@@ -96,19 +111,38 @@ void main() {
 `;
 
 /**
- * Silueta blanca del cuarto vista desde la cámara, desenfocada. Es lo que
- * después se "estira" en dirección contraria a la luz para hacer la sombra.
+ * Sombra del cuarto sobre el fondo: dibuja su silueta blanca vista desde la
+ * cámara, la desenfoca y la "estira" en dirección contraria a la luz. Todo a
+ * baja resolución; el fondo sólo lee el resultado.
  */
-class RoomMask {
+class RoomShadow {
   private readonly target = new WebGLRenderTarget(1, 1, { depthBuffer: false });
   private readonly blurred = new WebGLRenderTarget(1, 1, { depthBuffer: false });
   private readonly blur = new KawaseBlurPass({ kernelSize: KernelSize.LARGE, resolutionScale: 1 });
   private readonly material = new MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false });
+  private readonly result = new WebGLRenderTarget(1, 1, { depthBuffer: false });
+  private readonly stretch = new ShaderMaterial({
+    vertexShader: VERTEX,
+    fragmentShader: SHADOW_FRAGMENT,
+    uniforms: { uMask: { value: this.blurred.texture }, uShadowReach: { value: new Vector2() } },
+    depthTest: false,
+    depthWrite: false,
+  });
+  private readonly quad = new Mesh(new PlaneGeometry(2, 2), this.stretch);
   private readonly swapped = new Map<Mesh, Material | Material[]>();
   private readonly clearColor = new Color();
 
+  constructor() {
+    this.quad.frustumCulled = false;
+  }
+
   get texture() {
-    return this.blurred.texture;
+    return this.result.texture;
+  }
+
+  /** Hasta dónde llega la sombra (vector en UV). */
+  setReach(u: number, v: number) {
+    this.stretch.uniforms.uShadowReach.value.set(u, v);
   }
 
   setSize(width: number, height: number) {
@@ -116,6 +150,7 @@ class RoomMask {
     const h = Math.max(1, Math.round(height * MASK_SCALE));
     this.target.setSize(w, h);
     this.blurred.setSize(w, h);
+    this.result.setSize(w, h);
     this.blur.setSize(w, h);
   }
 
@@ -147,6 +182,8 @@ class RoomMask {
     }
 
     this.blur.render(renderer, this.target, this.blurred);
+    renderer.setRenderTarget(this.result);
+    renderer.render(this.quad, camera);
 
     renderer.setClearColor(this.clearColor, previousAlpha);
     renderer.setRenderTarget(previousTarget);
@@ -155,6 +192,9 @@ class RoomMask {
   dispose() {
     this.target.dispose();
     this.blurred.dispose();
+    this.result.dispose();
+    this.stretch.dispose();
+    this.quad.geometry.dispose();
     this.blur.dispose();
     this.material.dispose();
   }
@@ -172,17 +212,15 @@ class BackdropMaterial extends ShaderMaterial {
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       uniforms: {
-        uMask: { value: null },
+        uShadow: { value: null },
         uBaseCenter: { value: new Color("#faf1e4") },
         uBaseEdge: { value: new Color("#e6cfb1") },
         // Sombra cálida, nunca gris: el fondo es papel crema.
         uShadowTint: { value: new Color("#b98a64") },
         uCenter: { value: new Vector2(0.5, 0.5) },
         uAspect: { value: 1 },
-        uShadowReach: { value: new Vector2() },
         uShadowStrength: { value: 0 },
       },
-      depthTest: false,
       depthWrite: false,
     });
   }
@@ -200,14 +238,10 @@ class BackdropMaterial extends ShaderMaterial {
     this.uniforms.uCenter.value.set(u, v);
   }
 
-  /** Hasta dónde llega la sombra (vector en UV) y qué tan oscura es (0..1). */
-  setShadow(reachU: number, reachV: number, strength: number) {
-    this.uniforms.uShadowReach.value.set(reachU, reachV);
+  /** Sombra del cuarto y qué tan oscura es (0..1). */
+  setShadow(texture: Texture, strength: number) {
+    this.uniforms.uShadow.value = texture;
     this.uniforms.uShadowStrength.value = strength;
-  }
-
-  setMask(texture: Texture) {
-    this.uniforms.uMask.value = texture;
   }
 
   /** 0 = día, 1 = noche. Interpola los colores (la transición entre temas es gradual). */
@@ -222,21 +256,21 @@ export default function Backdrop() {
   const width = useThree((state) => state.size.width);
   const height = useThree((state) => state.size.height);
 
-  const [mask] = useState(() => new RoomMask());
+  const [roomShadow] = useState(() => new RoomShadow());
   const [material] = useState(() => new BackdropMaterial());
   const light = useRef({ placed: false });
 
   useEffect(() => {
-    mask.setSize(width, height);
+    roomShadow.setSize(width, height);
     material.setAspect(width / Math.max(1, height));
-  }, [mask, material, width, height]);
+  }, [roomShadow, material, width, height]);
 
   useEffect(
     () => () => {
-      mask.dispose();
+      roomShadow.dispose();
       material.dispose();
     },
-    [mask, material],
+    [roomShadow, material],
   );
 
   useFrame((state, delta) => {
@@ -277,16 +311,18 @@ export default function Backdrop() {
     const strength = 0.8 * MathUtils.smoothstep(distance, 0.04, 0.3);
     const ux = distance > 1e-4 ? dx / distance : 0;
     const uy = distance > 1e-4 ? dy / distance : 0;
-    material.setShadow((ux * reach) / aspect, uy * reach, strength);
+    roomShadow.setReach((ux * reach) / aspect, uy * reach);
+    roomShadow.render(state.gl, state.camera);
+    material.setShadow(roomShadow.texture, strength);
 
     material.setCenter(viewLayout.cx, viewLayout.cy);
     material.setNight(themeMotion.night);
-    mask.render(state.gl, state.camera);
-    material.setMask(mask.texture);
   });
 
+  // Se dibuja después de todo lo opaco y a la máxima profundidad: así la placa
+  // no pinta la parte del fondo que el cuarto tapa.
   return (
-    <mesh layers={MAIN_CAMERA_LAYER} renderOrder={-1000} frustumCulled={false} material={material}>
+    <mesh layers={MAIN_CAMERA_LAYER} renderOrder={1000} frustumCulled={false} material={material}>
       <planeGeometry args={[2, 2]} />
     </mesh>
   );

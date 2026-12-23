@@ -6,6 +6,7 @@ import { Billboard, useGLTF } from "@react-three/drei";
 import { MathUtils, Mesh, Vector3, type Group, type MeshBasicMaterial } from "three";
 import { ROOM_MODELS, type Project, type RoomProject } from "@/lib/projects";
 import { DEFAULT_WOBBLE, MAIN_CAMERA_LAYER, motionPrefs, nudges, Wobbler } from "./interaction";
+import { prepareModel } from "./prepareModel";
 
 const HOVER_SCALE = 1.08;
 const HOVER_LIFT = 0.18;
@@ -83,14 +84,7 @@ export default function ProjectObject({ project, onSelect, onHoverChange }: Proj
   const { scene } = useGLTF(project.room.model);
   const { position, wobble } = project.room;
 
-  const model = useMemo(() => {
-    scene.traverse((child) => {
-      if (!(child instanceof Mesh)) return;
-      child.castShadow = true;
-      child.receiveShadow = true;
-    });
-    return scene;
-  }, [scene]);
+  const model = useMemo(() => prepareModel(scene), [scene]);
 
   useEffect(() => {
     if (!hovered) return;

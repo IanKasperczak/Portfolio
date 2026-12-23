@@ -167,7 +167,9 @@ export default function Scene({
       orthographic
       dpr={dpr}
       frameloop={active ? "always" : "never"}
-      gl={{ antialias: true }}
+      // El suavizado de bordes lo hace el EffectComposer: pedirlo también acá
+      // sería pagarlo dos veces.
+      gl={{ antialias: !postProcessing }}
       // Sin controles de órbita: dejamos que el scroll vertical del mobile
       // pase de largo en vez de quedar capturado por el canvas.
       style={{ touchAction: "pan-y" }}
