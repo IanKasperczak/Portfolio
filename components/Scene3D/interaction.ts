@@ -22,6 +22,8 @@ export const pointer = {
   v: 0.5,
   /** `performance.now()` del último movimiento. */
   lastMove: Number.NEGATIVE_INFINITY,
+  /** Está sobre el canvas, y no sobre un botón o una ventana que lo tapa. */
+  over: false,
   /** Mouse o trackpad. En pantallas táctiles el cuarto no sigue al dedo. */
   fine: false,
 };
@@ -73,6 +75,22 @@ export const shadowCaster: { object: Object3D | null } = { object: null };
  */
 export const nudges = new Map<string, number>();
 
+/** Proyecto bajo el mouse (su id). Lo escribe ProjectObject; el personaje va a mostrarlo. */
+export const attention: { project: string | null } = { project: null };
+
+/** Último clic o toque que no cayó en un proyecto. El personaje mira si fue para él. */
+export const tap = { u: 0, v: 0, pending: false };
+
+/** De píxeles de la ventana a UV del canvas (0..1, Y hacia arriba). */
+export function toCanvasUv(canvas: Element, event: { clientX: number; clientY: number }) {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return null;
+  return {
+    u: (event.clientX - rect.left) / rect.width,
+    v: 1 - (event.clientY - rect.top) / rect.height,
+  };
+}
+
 /** Giro máximo del cuarto siguiendo al mouse (rad). Unos 4° y 2°: se siente, no marea. */
 export const MAX_YAW = 0.07;
 export const MAX_PITCH = 0.035;
@@ -92,11 +110,10 @@ export function usePointerTracking(canvas: HTMLElement) {
     syncQueries();
 
     const handleMove = (event: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) return;
-
-      const u = (event.clientX - rect.left) / rect.width;
-      const v = 1 - (event.clientY - rect.top) / rect.height;
+      pointer.over = event.target === canvas;
+      const uv = toCanvasUv(canvas, event);
+      if (!uv) return;
+      const { u, v } = uv;
 
       pointer.u = u;
       pointer.v = v;

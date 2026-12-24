@@ -16,7 +16,8 @@ import {
  * Blur selectivo para el diorama, en screen-space:
  *
  * - `focusStrength`: blur de toda la escena salvo `focusObject`, que se
- *   recorta con una máscara (su silueta renderizada en blanco).
+ *   recorta con una máscara (su silueta en rojo), y `companion` (en verde),
+ *   que también queda nítido pero sin halo.
  * - `glowStrength`: halo de color `glowColor` por fuera de esa misma
  *   silueta, que marca el objeto resaltado sin tocar sus materiales.
  *
@@ -41,7 +42,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     return;
   }
 
-  float mask = texture2D(maskBuffer, uv).r;
+  vec2 silhouettes = texture2D(maskBuffer, uv).rg;
+  float mask = max(silhouettes.r, silhouettes.g);
   float amount = focusStrength * (1.0 - mask);
 
   vec3 blurred = texture2D(blurBuffer, uv).rgb;
@@ -64,6 +66,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 export class FocusBlurEffect extends Effect {
   /** Objeto que queda nítido cuando `focusStrength` > 0. */
   focusObject: Object3D | null = null;
+  /** También queda nítido, sin halo: el personaje. */
+  companion: Object3D | null = null;
   /** Cámara con la que se renderiza la máscara (la misma de la escena). */
   camera: Camera | null = null;
 
@@ -166,25 +170,35 @@ export class FocusBlurEffect extends Effect {
     renderer.setClearColor(0x000000, 1);
     renderer.clear(true, false, false);
 
-    const target = this.focusObject;
-    if (target && this.camera) {
-      // Silueta del objeto en blanco: se cambian sus materiales sólo durante
-      // este render y se restauran enseguida.
-      target.traverse((child) => {
-        if (child instanceof Mesh) {
-          this.swapped.set(child, child.material);
-          child.material = this.maskMaterial;
-        }
-      });
-      renderer.render(target, this.camera);
-      for (const [mesh, material] of this.swapped) mesh.material = material;
-      this.swapped.clear();
-    }
+    // Sin borrar entre una silueta y la otra.
+    const previousAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    this.drawSilhouette(renderer, this.companion, 0x00ff00);
+    this.drawSilhouette(renderer, this.focusObject, 0xff0000);
+    renderer.autoClear = previousAutoClear;
 
     this.maskBlurPass.render(renderer, this.maskTarget, this.maskBlurTarget);
 
     renderer.setClearColor(this.clearColor, previousAlpha);
     renderer.setRenderTarget(previousTarget);
+  }
+
+  /**
+   * Silueta de un objeto en un color plano: se cambian sus materiales sólo
+   * durante este render y se restauran enseguida.
+   */
+  private drawSilhouette(renderer: WebGLRenderer, target: Object3D | null, color: number) {
+    if (!target || !this.camera) return;
+    this.maskMaterial.color.set(color);
+    target.traverse((child) => {
+      if (child instanceof Mesh) {
+        this.swapped.set(child, child.material);
+        child.material = this.maskMaterial;
+      }
+    });
+    renderer.render(target, this.camera);
+    for (const [mesh, material] of this.swapped) mesh.material = material;
+    this.swapped.clear();
   }
 
   override dispose() {

@@ -164,5 +164,109 @@ const lie: Clip = (pose, t) => {
   pose.kneeL = 1.05 + sin(t * 2.6) * 0.12;
 };
 
+/** Sube y baja una vez (0 → 1 → 0) entre `from` y `to`. */
+const bump = (t: number, from: number, to: number) => (t <= from || t >= to ? 0 : sin(((t - from) / (to - from)) * PI));
+
+/**
+ * Reacciones al mouse. Van encima de lo que esté haciendo, así que sólo tocan
+ * lo que necesitan: saluda con el libro en la otra mano, o tirado en el piso.
+ */
+const wave: Clip = (pose, t) => {
+  pose.armRX = -2.65;
+  pose.armRY = 0;
+  pose.armRZ = 0.42 + sin(t * 11) * 0.3;
+  pose.elbowR = -0.35;
+  pose.chestZ += 0.06;
+};
+/** Acostado, el brazo va hacia el techo. */
+const waveLying: Clip = (pose, t) => {
+  wave(pose, t);
+  pose.armRX = -1.5;
+};
+
+/** Se agacha los `amount` que haga falta sin despegar ni hundir los pies. */
+function crouch(pose: Pose, amount: number) {
+  const angle = amount * 0.7;
+  pose.legLX -= angle;
+  pose.legRX -= angle;
+  pose.kneeL += angle * 2;
+  pose.kneeR += angle * 2;
+  pose.hipY -= 0.82 * (1 - cos(angle));
+}
+
+const hop: Clip = (pose, t) => {
+  const air = bump(t, 0.18, 0.68);
+  crouch(pose, bump(t, 0, 0.3) + bump(t, 0.6, 0.95));
+  pose.hipY += air * 0.55;
+  pose.kneeL += air * 0.7;
+  pose.kneeR += air * 0.4;
+  pose.armLZ += air * 2;
+  pose.armRZ += air * 2;
+};
+
+/** Una vuelta entera y queda mareado. */
+const spin: Clip = (pose, t) => {
+  const k = Math.min(max(t - 0.1, 0) / 0.8, 1);
+  pose.turn = k * k * (3 - 2 * k) * 2 * PI;
+  const air = bump(t, 0.1, 0.9);
+  pose.hipY += air * 0.12;
+  pose.armLZ += air * 1.1;
+  pose.armRZ += air * 1.1;
+  const dizzy = t > 0.9 ? max(0, 1 - (t - 0.9) / 1.5) : 0;
+  pose.chestZ = sin(t * 6) * 0.2 * dizzy;
+  pose.headZ = sin(t * 6 - 0.8) * 0.3 * dizzy;
+  pose.headX = 0.15 * dizzy;
+};
+
+const dance: Clip = (pose, t) => {
+  const beat = sin(t * 8.5);
+  crouch(pose, 0.55 * Math.abs(beat));
+  pose.hipZ = beat * 0.09;
+  pose.chestZ = -beat * 0.16;
+  pose.chestY = beat * 0.25;
+  pose.headZ = beat * 0.14;
+  pose.armLX = -1.5 - beat * 0.7;
+  pose.armRX = -1.5 + beat * 0.7;
+  pose.elbowL = pose.elbowR = -1.2;
+};
+
+/** Cosquillas: se ríe y patalea. Para cuando está sentado o acostado. */
+const giggle: Clip = (pose, t) => {
+  const fade = max(0, 1 - t / 1.5);
+  pose.chestX += sin(t * 26) * 0.07 * fade;
+  pose.headZ += sin(t * 13) * 0.16 * fade;
+  pose.kneeL += sin(t * 17) * 0.4 * fade;
+  pose.kneeR -= sin(t * 17) * 0.4 * fade;
+};
+
+/** Con cuánto dura cada una (segundos). */
+export const REACTIONS = {
+  wave: { clip: wave, time: 1.7 },
+  waveLying: { clip: waveLying, time: 1.7 },
+  hop: { clip: hop, time: 1 },
+  spin: { clip: spin, time: 2.3 },
+  dance: { clip: dance, time: 2.9 },
+  giggle: { clip: giggle, time: 1.5 },
+};
+export type ReactionName = keyof typeof REACTIONS;
+
+/** Estira un brazo en la dirección (x, y, z), medida desde el pecho. Usa el del lado que toca. */
+export function pointAt(pose: Pose, x: number, y: number, z: number) {
+  const length = Math.hypot(x, y, z) || 1;
+  const side = Math.asin(x / length);
+  const lift = Math.atan2(-z, -y);
+  if (x > 0) {
+    pose.armLX = lift;
+    pose.armLY = 0;
+    pose.armLZ = side;
+    pose.elbowL = -0.08;
+  } else {
+    pose.armRX = lift;
+    pose.armRY = 0;
+    pose.armRZ = -side;
+    pose.elbowR = -0.08;
+  }
+}
+
 export const CLIPS = { lookAround, stretch, type, pat, pickBook, returnBook, read, sitFloor, lie };
 export type ClipName = keyof typeof CLIPS;

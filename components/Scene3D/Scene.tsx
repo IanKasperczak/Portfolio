@@ -6,7 +6,16 @@ import { OrthographicCamera, PerformanceMonitor } from "@react-three/drei";
 import { Color, MathUtils, type OrthographicCamera as ThreeOrthographicCamera } from "three";
 import type { Project } from "@/lib/projects";
 import Backdrop from "./Backdrop";
-import { MAIN_CAMERA_LAYER, motionPrefs, ROOM_PIVOT, themeMotion, usePointerTracking, viewLayout } from "./interaction";
+import {
+  MAIN_CAMERA_LAYER,
+  motionPrefs,
+  ROOM_PIVOT,
+  tap,
+  themeMotion,
+  toCanvasUv,
+  usePointerTracking,
+  viewLayout,
+} from "./interaction";
 import PostProcessing from "./PostProcessing";
 import Room from "./Room";
 
@@ -127,6 +136,12 @@ function ThemeSync() {
   return null;
 }
 
+/** Clics que no dieron en ningún proyecto: capaz eran para el personaje. */
+function handleMissed(event: MouseEvent) {
+  const uv = event.type === "click" && event.target instanceof Element && toCanvasUv(event.target, event);
+  if (uv) Object.assign(tap, uv, { pending: true });
+}
+
 type SceneProps = {
   onSelectProject: (project: Project) => void;
   onHoverProject?: (project: Project | null) => void;
@@ -173,6 +188,7 @@ export default function Scene({
       // Sin controles de órbita: dejamos que el scroll vertical del mobile
       // pase de largo en vez de quedar capturado por el canvas.
       style={{ touchAction: "pan-y" }}
+      onPointerMissed={handleMissed}
     >
       <PerformanceMonitor onDecline={() => setQuality(0.75)} onIncline={() => setQuality(1)} />
       <PointerTracker />

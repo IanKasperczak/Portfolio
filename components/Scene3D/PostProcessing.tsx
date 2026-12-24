@@ -5,14 +5,15 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, Vignette } from "@react-three/postprocessing";
 import { MathUtils } from "three";
 import type { Project } from "@/lib/projects";
+import { CHARACTER_NAME } from "./character/figure";
 import { FocusBlurEffect } from "./FocusBlurEffect";
 
 /**
  * Look "diorama en miniatura", con dos estados:
  *
  * - Reposo: todo nítido, con las esquinas apenas más oscuras (viñeta).
- * - Con un objeto resaltado: se desenfoca toda la escena menos ese objeto,
- *   y su silueta se rodea de un halo con el color de acento del proyecto.
+ * - Con un objeto resaltado: se desenfoca toda la escena menos ese objeto y
+ *   el personaje, que va a mostrarlo. La silueta del objeto se rodea de un halo con el color de acento del proyecto.
  *
  * Todo lo hace FocusBlurEffect (ver ahí por qué no se usa DepthOfField).
  */
@@ -64,6 +65,7 @@ export default function PostProcessing({
     if (focusProject) {
       // Cada ProjectObject se llama como el id de su proyecto.
       blur.focusObject = scene.getObjectByName(focusProject.id) ?? null;
+      blur.companion = scene.getObjectByName(CHARACTER_NAME) ?? null;
       blur.glowColor.set(focusProject.accent);
     } else if (blur.focusStrength < 0.01 && blur.glowStrength < 0.01) {
       // Se mantiene la máscara durante el fade-out para que el objeto no se

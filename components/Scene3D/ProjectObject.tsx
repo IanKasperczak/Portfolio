@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Billboard, useGLTF } from "@react-three/drei";
 import { MathUtils, Mesh, Vector3, type Group, type MeshBasicMaterial } from "three";
 import { ROOM_MODELS, type Project, type RoomProject } from "@/lib/projects";
-import { DEFAULT_WOBBLE, MAIN_CAMERA_LAYER, motionPrefs, nudges, Wobbler } from "./interaction";
+import { attention, DEFAULT_WOBBLE, MAIN_CAMERA_LAYER, motionPrefs, nudges, Wobbler } from "./interaction";
 import { prepareModel } from "./prepareModel";
 
 const HOVER_SCALE = 1.08;
@@ -86,14 +86,6 @@ export default function ProjectObject({ project, onSelect, onHoverChange }: Proj
 
   const model = useMemo(() => prepareModel(scene), [scene]);
 
-  useEffect(() => {
-    if (!hovered) return;
-    document.body.style.cursor = "pointer";
-    return () => {
-      document.body.style.cursor = "";
-    };
-  }, [hovered]);
-
   useFrame((_, delta) => {
     const node = group.current;
     if (!node) return;
@@ -121,6 +113,8 @@ export default function ProjectObject({ project, onSelect, onHoverChange }: Proj
 
   const setHoverState = (value: boolean) => {
     setHovered(value);
+    if (value) attention.project = project.id;
+    else if (attention.project === project.id) attention.project = null;
     onHoverChange?.(value ? project : null);
   };
 

@@ -11,6 +11,7 @@ export const CHANNELS = [
   "hipY", // altura de la cadera respecto del piso
   "hipX", // cuerpo entero hacia adelante (+) o acostado hacia atrás (-)
   "hipZ",
+  "turn", // giro del cuerpo entero sobre sí mismo
   "chestX", "chestY", "chestZ",
   "headX", "headY", "headZ",
   "armLX", "armLY", "armLZ", "elbowL",

@@ -46,8 +46,11 @@ const JOINTS = {
   book: { parent: "chest", at: [0, 1.28, 0.5] },
 } as const satisfies Record<string, { parent: string | null; at: readonly [number, number, number] }>;
 
-type JointName = keyof typeof JOINTS;
+export type JointName = keyof typeof JOINTS;
 const JOINT_NAMES = Object.keys(JOINTS) as JointName[];
+
+/** Nombre de la malla en la escena: el post-processing la busca para no desenfocarla. */
+export const CHARACTER_NAME = "character";
 
 type Triple = [number, number, number];
 
@@ -266,7 +269,7 @@ function buildGeometry() {
 export class Figure {
   /** Se mueve y gira con esto: el origen está en el piso, entre los pies. */
   readonly root = new Group();
-  private readonly bones = {} as Record<JointName, Bone>;
+  readonly bones = {} as Record<JointName, Bone>;
   private readonly mesh: SkinnedMesh;
 
   constructor() {
@@ -282,14 +285,17 @@ export class Figure {
 
     const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
     this.mesh = new SkinnedMesh(buildGeometry(), material);
-    this.mesh.name = "character";
+    this.mesh.name = CHARACTER_NAME;
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     // Siempre está dentro del cuarto: calcular si se ve costaría más que dibujarlo.
     this.mesh.frustumCulled = false;
-    // No le tapa el mouse a los proyectos que tiene atrás.
+    // No le tapa el mouse a los proyectos que tiene atrás. Si el mouse está
+    // sobre él lo calcula senses.ts, mucho más barato que un raycast.
     this.mesh.raycast = () => {};
     this.mesh.add(this.bones.hips);
+    // Primero gira y después inclina: así apuntar la cabeza es exacto.
+    this.bones.head.rotation.order = "YXZ";
     this.root.add(this.mesh);
     this.root.updateMatrixWorld(true);
     this.mesh.bind(new Skeleton(JOINT_NAMES.map((name) => this.bones[name])));
@@ -299,7 +305,7 @@ export class Figure {
   apply(pose: Pose, eyes: number) {
     const b = this.bones;
     b.hips.position.y = pose.hipY;
-    b.hips.rotation.set(pose.hipX, 0, pose.hipZ);
+    b.hips.rotation.set(pose.hipX, pose.turn, pose.hipZ);
     b.chest.rotation.set(pose.chestX, pose.chestY, pose.chestZ);
     b.head.rotation.set(pose.headX, pose.headY, pose.headZ);
     b.armL.rotation.set(pose.armLX, pose.armLY, pose.armLZ);

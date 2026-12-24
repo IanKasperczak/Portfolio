@@ -1,3 +1,4 @@
+import { getRoomProjects } from "@/lib/projects";
 import type { ClipName } from "./clips";
 import type { Point } from "./route";
 
@@ -14,7 +15,9 @@ export const SPOTS = {
 } satisfies Record<string, Spot>;
 
 export type Step =
-  | { go: Spot; carrying?: boolean }
+  | { go: Spot; carrying?: boolean; hurry?: boolean }
+  /** Muestra un proyecto (su id) hasta que el mouse se va. */
+  | { show: string }
   | {
       play: ClipName;
       /** Segundos. Con dos valores, un tiempo al azar entre ellos. */
@@ -29,6 +32,46 @@ export type Routine = { name: string; weight: number; nightWeight: number; steps
 
 /** Centro del almohadón. */
 export const CUSHION: Point = [-2.35, 2.35];
+
+/** Hacia dónde mira para quedar de frente a la cámara. */
+export const VIEWER_YAW = Math.PI / 4;
+
+/**
+ * Desde dónde muestra cada proyecto: al costado, sin taparlo. Uno que no esté
+ * acá simplemente no se muestra.
+ */
+const SHOW_FROM: Record<string, Point> = {
+  gimnasio: [-0.95, -1.86],
+  "study-ai": [-2.0, -0.45],
+  bot: [0.35, 1.75],
+};
+
+export const SHOWCASE = new Map(
+  getRoomProjects("es").flatMap(({ id, room }) => {
+    const at = SHOW_FROM[id];
+    if (!at) return [];
+    const [x, y, z] = room.position;
+    // Medio de frente a quien mira, medio girado hacia el objeto.
+    const toObject = Math.atan2(x - at[0], z - at[1]) - VIEWER_YAW;
+    const yaw = VIEWER_YAW + Math.atan2(Math.sin(toObject), Math.cos(toObject)) * 0.35;
+    return [[id, { spot: { at, yaw }, target: [x, y + room.size[1] * 0.5, z] as const }] as const];
+  }),
+);
+
+const RETURN_BOOK: Step[] = [
+  { go: SPOTS.books, carrying: true },
+  { play: "returnBook", time: 1.9, touch: { project: "study-ai", at: 0.9, strength: 1 } },
+];
+
+/** Deja lo que estaba haciendo y va corriendo a mostrar un proyecto. */
+export function showcaseSteps(project: string, spot: Spot, from: { lying: boolean; holdingBook: boolean }): Step[] {
+  return [
+    ...(from.lying ? [{ play: "sitFloor", time: 0.45 } as const] : []),
+    { go: spot, carrying: from.holdingBook, hurry: true },
+    { show: project },
+    ...(from.holdingBook ? RETURN_BOOK : []),
+  ];
+}
 
 /** Lo que hace en el cuarto. De noche duerme más y se mueve menos. */
 export const ROUTINES: Routine[] = [
@@ -50,8 +93,7 @@ export const ROUTINES: Routine[] = [
       { play: "pickBook", time: 1.5, touch: { project: "study-ai", at: 0.6, strength: 1 } },
       { go: SPOTS.cushion, carrying: true },
       { play: "read", time: [10, 16], seat: CUSHION },
-      { go: SPOTS.books, carrying: true },
-      { play: "returnBook", time: 1.9, touch: { project: "study-ai", at: 0.9, strength: 1 } },
+      ...RETURN_BOOK,
     ],
   },
   {
